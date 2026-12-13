@@ -4,6 +4,7 @@ import java.io.IOException
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -232,6 +233,31 @@ class ChromecastDeviceStreamerTest {
         namespace = CastNamespace.RECEIVER,
         payload = """{"type":"RECEIVER_STATUS","status":{"volume":{"level":0.5,"muted":$isMuted}}}""",
     )
+
+    @Test
+    fun `sets the volume of the Chromecast once it plays`() = runTest {
+        channel.receives(receiverStatusWithMediaPlayer, playingMediaStatus)
+
+        val job = launch { ChromecastDeviceStreamer(device, audio, volumeLevels = flowOf(0.3f)) { _, _ -> channel }.stream {} }
+        runCurrent()
+
+        val volumeMessage = channel.sent.last { payloadType(it.payload) == "SET_VOLUME" }
+        assertEquals(PLATFORM_RECEIVER_ID, volumeMessage.destinationId)
+        assertEquals(CastNamespace.RECEIVER, volumeMessage.namespace)
+        assertEquals(0.3, JSONObject(volumeMessage.payload).getJSONObject("volume").getDouble("level"), 0.001)
+        job.cancelAndJoin()
+    }
+
+    @Test
+    fun `leaves the volume of the Chromecast alone when none was set`() = runTest {
+        channel.receives(receiverStatusWithMediaPlayer, playingMediaStatus)
+
+        val job = launch { streamer.stream {} }
+        runCurrent()
+
+        assertTrue(channel.sent.none { payloadType(it.payload) == "SET_VOLUME" })
+        job.cancelAndJoin()
+    }
 
     private fun streamerThatDisconnectsOnMute() =
         ChromecastDeviceStreamer(device, audio, disconnectsOnMute = true) { _, _ -> channel }

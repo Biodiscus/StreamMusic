@@ -6,6 +6,7 @@ import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 
 private const val AV_TRANSPORT_SERVICE_MARKER = ":service:AVTransport:"
+private const val RENDERING_CONTROL_SERVICE_MARKER = ":service:RenderingControl:"
 
 internal fun parseUpnpDescription(xml: String, locationUrl: String): UpnpDescription {
     val collector = DescriptionCollector()
@@ -38,6 +39,7 @@ private class DescriptionCollector {
     private var serviceType: String? = null
     private var serviceControlUrl: String? = null
     private var avTransportControlUrl: String? = null
+    private var renderingControlUrl: String? = null
 
     fun onTagStart(tagName: String) {
         currentTag = tagName
@@ -66,12 +68,17 @@ private class DescriptionCollector {
         manufacturer = manufacturer,
         modelName = modelName,
         avTransportControlUrl = avTransportControlUrl?.let { resolveAgainst(locationUrl, it) },
+        renderingControlUrl = renderingControlUrl?.let { resolveAgainst(locationUrl, it) },
     )
 
     private fun finishService() {
         val isAvTransport = serviceType?.contains(AV_TRANSPORT_SERVICE_MARKER) == true
         if (isAvTransport && avTransportControlUrl == null) {
             avTransportControlUrl = serviceControlUrl
+        }
+        val isRenderingControl = serviceType?.contains(RENDERING_CONTROL_SERVICE_MARKER) == true
+        if (isRenderingControl && renderingControlUrl == null) {
+            renderingControlUrl = serviceControlUrl
         }
         serviceType = null
         serviceControlUrl = null

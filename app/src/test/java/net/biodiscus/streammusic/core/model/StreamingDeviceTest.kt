@@ -61,4 +61,29 @@ class StreamingDeviceTest {
     fun `a Chromecast can receive a stream`() {
         assertTrue(aDevice(protocol = DeviceProtocol.CHROMECAST).canReceiveStream)
     }
+
+    @Test
+    fun `a Chromecast can have its volume set`() {
+        assertTrue(aDevice(protocol = DeviceProtocol.CHROMECAST).canSetVolume)
+    }
+
+    @Test
+    fun `an AirPlay receiver can have its volume set`() {
+        assertTrue(aDevice(protocol = DeviceProtocol.AIRPLAY_2).canSetVolume)
+    }
+
+    @Test
+    fun `a UPnP renderer with a rendering control can have its volume set`() {
+        assertTrue(aDevice(protocol = DeviceProtocol.SONOS).canSetVolume)
+    }
+
+    @Test
+    fun `a UPnP renderer without a rendering control cannot have its volume set`() {
+        assertFalse(aDevice(protocol = DeviceProtocol.DLNA).copy(renderingControlUrl = null).canSetVolume)
+    }
+
+    @Test
+    fun `an AriaCast receiver cannot have its volume set`() {
+        assertFalse(aDevice(protocol = DeviceProtocol.ARIACAST).canSetVolume)
+    }
 }

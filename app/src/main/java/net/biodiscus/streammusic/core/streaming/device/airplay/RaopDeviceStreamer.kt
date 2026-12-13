@@ -3,6 +3,8 @@ package net.biodiscus.streammusic.core.streaming.device.airplay
 import java.io.IOException
 import kotlin.random.Random
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -21,6 +23,7 @@ internal class RaopDeviceStreamer(
     private val audio: SessionAudio,
     private val connector: RaopConnector,
     private val audioDelayMillis: Int = 0,
+    private val volumeLevels: Flow<Float> = emptyFlow(),
     private val epochMillisNow: () -> Long = System::currentTimeMillis,
 ) : DeviceStreamer {
 
@@ -50,6 +53,7 @@ internal class RaopDeviceStreamer(
         val startTimestamp = sampleNumberAt(nowNtpTime(), RAOP_SAMPLE_RATE_HZ) + airPlaySamplesDelayedBy(audioDelayMillis)
         val latencyFrames = conversation.start(startTimestamp)
         Timber.i("The receiver buffers %d frames, the audio delay is %d ms", latencyFrames, audioDelayMillis)
+        launch { volumeLevels.collect { level -> conversation.setVolume(level) } }
         val packetEncoder = AlacAudioPacketEncoder(conversation.audioKey)
         val sender = RaopAudioSender(connection, packetEncoder, Random.nextInt(), latencyFrames, startTimestamp)
         streamAudioForever(
@@ -84,6 +88,12 @@ private class RaopConversation(
     /** Some receivers answer an OPTIONS request with "not implemented". That is fine, only silence is a problem. */
     suspend fun keepAlive() {
         connection.sendRtsp(requestInSession(RtspRequest(method = "OPTIONS", url = "*")))
+    }
+
+    /** A receiver that does not know SET_PARAMETER keeps its own volume, which is no reason to stop streaming. */
+    suspend fun setVolume(level: Float) {
+        val response = connection.sendRtsp(requestInSession(buildSetVolumeRequest(sessionUrl, level)))
+        Timber.d("RTSP SET_PARAMETER (volume) answered %d %s", response.statusCode, response.reason)
     }
 
     suspend fun endIgnoringErrors() {

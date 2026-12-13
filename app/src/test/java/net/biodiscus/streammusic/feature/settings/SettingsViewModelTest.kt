@@ -12,6 +12,7 @@ import net.biodiscus.streammusic.core.model.StreamAudioFormat
 import net.biodiscus.streammusic.core.model.ThemeMode
 import net.biodiscus.streammusic.core.model.audioFormatOf
 import net.biodiscus.streammusic.testing.FakeDeviceGroupRepository
+import net.biodiscus.streammusic.testing.FakeDeviceVolumeRepository
 import net.biodiscus.streammusic.testing.FakeProtocolChoiceRepository
 import net.biodiscus.streammusic.testing.FakeSettingsRepository
 import net.biodiscus.streammusic.testing.MainDispatcherRule
@@ -28,7 +29,9 @@ class SettingsViewModelTest {
     private val settingsRepository = FakeSettingsRepository()
     private val groupRepository = FakeDeviceGroupRepository()
     private val protocolChoiceRepository = FakeProtocolChoiceRepository()
-    private val viewModel = SettingsViewModel(settingsRepository, groupRepository, protocolChoiceRepository)
+    private val deviceVolumeRepository = FakeDeviceVolumeRepository()
+    private val viewModel =
+        SettingsViewModel(settingsRepository, groupRepository, protocolChoiceRepository, deviceVolumeRepository)
 
     @Test
     fun `switching a protocol family off disables its protocol`() = runTest {
@@ -139,5 +142,14 @@ class SettingsViewModelTest {
         viewModel.onResetAllDataConfirmed()
 
         assertEquals(emptyMap<String, DeviceProtocol>(), protocolChoiceRepository.savedChoices)
+    }
+
+    @Test
+    fun `resetting all data forgets the volume set per device`() {
+        deviceVolumeRepository.setLevel("10.0.0.2", 0.3f)
+
+        viewModel.onResetAllDataConfirmed()
+
+        assertEquals(emptyMap<String, Float>(), deviceVolumeRepository.levels.value)
     }
 }

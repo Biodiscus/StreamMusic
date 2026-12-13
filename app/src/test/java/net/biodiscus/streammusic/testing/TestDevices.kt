@@ -16,6 +16,7 @@ fun aDevice(
     host = host,
     port = 80,
     avTransportControlUrl = "http://$host/control",
+    renderingControlUrl = "http://$host/rendering",
 )
 
 fun aNetworkDevice(vararg options: StreamingDevice) = NetworkDevice(host = options.first().host, options = options.toList())

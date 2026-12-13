@@ -1,6 +1,8 @@
 package net.biodiscus.streammusic.core.streaming.device
 
 import javax.inject.Inject
+import net.biodiscus.streammusic.core.devicevolume.DeviceVolumeRepository
+import net.biodiscus.streammusic.core.devicevolume.observeLevel
 import net.biodiscus.streammusic.core.model.DeviceProtocol
 import net.biodiscus.streammusic.core.model.StreamingDevice
 import net.biodiscus.streammusic.core.settings.SettingsRepository
@@ -20,21 +22,24 @@ internal class ProtocolDeviceStreamerFactory @Inject constructor(
     private val ariaCastConnector: AriaCastConnector,
     private val raopConnector: RaopConnector,
     private val settingsRepository: SettingsRepository,
+    private val deviceVolumeRepository: DeviceVolumeRepository,
 ) : DeviceStreamerFactory {
 
     override fun create(device: StreamingDevice, audio: SessionAudio): DeviceStreamer {
         val settings = settingsRepository.currentSettings
+        val volumeLevels = deviceVolumeRepository.observeLevel(device.host)
         return when (device.protocol) {
             DeviceProtocol.SONOS,
             DeviceProtocol.HEOS,
             DeviceProtocol.SAMSUNG_MULTIROOM,
             DeviceProtocol.DLNA,
-            -> UpnpDeviceStreamer(device, audio, avTransportClient)
+            -> UpnpDeviceStreamer(device, audio, avTransportClient, volumeLevels)
 
             DeviceProtocol.CHROMECAST -> ChromecastDeviceStreamer(
                 device,
                 audio,
                 disconnectsOnMute = settings.disconnectsChromecastOnMute,
+                volumeLevels = volumeLevels,
                 channelOpener = castChannelOpener,
             )
             DeviceProtocol.ARIACAST -> AriaCastDeviceStreamer(device, audio, ariaCastConnector)
@@ -43,12 +48,14 @@ internal class ProtocolDeviceStreamerFactory @Inject constructor(
                 audio,
                 raopConnector,
                 audioDelayMillis = settings.airPlayAudioDelayMillis,
+                volumeLevels = volumeLevels,
             )
             DeviceProtocol.AIRPLAY_2 -> AirPlay2DeviceStreamer(
                 device,
                 audio,
                 raopConnector,
                 audioDelayMillis = settings.airPlayAudioDelayMillis,
+                volumeLevels = volumeLevels,
             )
 
             DeviceProtocol.FIRE_TV,

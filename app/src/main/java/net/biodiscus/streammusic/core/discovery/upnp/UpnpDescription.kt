@@ -6,6 +6,7 @@ internal data class UpnpDescription(
     val manufacturer: String?,
     val modelName: String?,
     val avTransportControlUrl: String?,
+    val renderingControlUrl: String? = null,
 ) {
     /** Sonos puts the name the user chose in `roomName`; other brands only have `friendlyName`. */
     fun displayName(fallback: String): String = roomName ?: friendlyName ?: fallback

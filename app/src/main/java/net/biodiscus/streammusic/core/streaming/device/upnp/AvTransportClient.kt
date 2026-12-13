@@ -12,11 +12,14 @@ private const val TIMEOUT_MILLIS = 5_000
 private const val OK_STATUS_CODE = 200
 private const val MAX_LOGGED_ANSWER_CHARACTERS = 500
 
-/** The three UPnP AVTransport actions needed to play a stream on a renderer. */
+/** The UPnP actions needed to play a stream on a renderer and to set its volume. */
 internal interface AvTransportClient {
     suspend fun setAvTransportUri(controlUrl: String, mediaUrl: String)
     suspend fun play(controlUrl: String)
     suspend fun stop(controlUrl: String)
+
+    /** [volumePercent] is a whole number from 0 to 100. */
+    suspend fun setVolume(renderingControlUrl: String, volumePercent: Int)
 }
 
 internal class SoapAvTransportClient @Inject constructor() : AvTransportClient {
@@ -34,11 +37,21 @@ internal class SoapAvTransportClient @Inject constructor() : AvTransportClient {
         callAction(controlUrl, "Stop", emptyList())
     }
 
-    private suspend fun callAction(controlUrl: String, action: String, arguments: List<Pair<String, String>>) {
+    override suspend fun setVolume(renderingControlUrl: String, volumePercent: Int) {
+        val arguments = listOf("Channel" to "Master", "DesiredVolume" to volumePercent.toString())
+        callAction(renderingControlUrl, "SetVolume", arguments, RENDERING_CONTROL_SERVICE)
+    }
+
+    private suspend fun callAction(
+        controlUrl: String,
+        action: String,
+        arguments: List<Pair<String, String>>,
+        service: String = AV_TRANSPORT_SERVICE,
+    ) {
         withContext(Dispatchers.IO) {
             val connection = URL(controlUrl).openConnection() as HttpURLConnection
             try {
-                postSoapRequest(connection, action, arguments)
+                postSoapRequest(connection, action, arguments, service)
                 val statusCode = connection.responseCode
                 if (statusCode != OK_STATUS_CODE) {
                     Timber.w("%s at %s was rejected: HTTP %d, the device said: %s", action, controlUrl, statusCode, readErrorAnswer(connection))
@@ -61,13 +74,18 @@ internal class SoapAvTransportClient @Inject constructor() : AvTransportClient {
         }
     }
 
-    private fun postSoapRequest(connection: HttpURLConnection, action: String, arguments: List<Pair<String, String>>) {
+    private fun postSoapRequest(
+        connection: HttpURLConnection,
+        action: String,
+        arguments: List<Pair<String, String>>,
+        service: String,
+    ) {
         connection.requestMethod = "POST"
         connection.connectTimeout = TIMEOUT_MILLIS
         connection.readTimeout = TIMEOUT_MILLIS
         connection.doOutput = true
         connection.setRequestProperty("Content-Type", "text/xml; charset=\"utf-8\"")
-        connection.setRequestProperty("SOAPACTION", soapActionHeader(action))
-        connection.outputStream.use { it.write(buildSoapRequestBody(action, arguments).toByteArray()) }
+        connection.setRequestProperty("SOAPACTION", soapActionHeader(action, service))
+        connection.outputStream.use { it.write(buildSoapRequestBody(action, arguments, service).toByteArray()) }
     }
 }

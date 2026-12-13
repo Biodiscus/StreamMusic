@@ -20,6 +20,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
@@ -91,11 +93,16 @@ private class SocketRaopConnection(
     override val controlPort: Int = udpSockets.control.localPort
     override val timingPort: Int = udpSockets.timing.localPort
 
-    override suspend fun sendRtsp(request: RtspRequest): RtspResponse = withContext(Dispatchers.IO) {
-        rtspSequenceNumber++
-        rtspOutput.write(encodeRtspRequest(request, rtspSequenceNumber, USER_AGENT))
-        rtspOutput.flush()
-        readRtspResponse(rtspInput)
+    /** The keep-alive and a volume change both send requests, and each answer must be read by its own request. */
+    private val rtspExchange = Mutex()
+
+    override suspend fun sendRtsp(request: RtspRequest): RtspResponse = rtspExchange.withLock {
+        withContext(Dispatchers.IO) {
+            rtspSequenceNumber++
+            rtspOutput.write(encodeRtspRequest(request, rtspSequenceNumber, USER_AGENT))
+            rtspOutput.flush()
+            readRtspResponse(rtspInput)
+        }
     }
 
     override fun enableRtspEncryption(sendKey: ByteArray, receiveKey: ByteArray) {

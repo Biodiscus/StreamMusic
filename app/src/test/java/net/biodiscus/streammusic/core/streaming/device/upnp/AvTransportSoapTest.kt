@@ -35,4 +35,20 @@ class AvTransportSoapTest {
 
         assertTrue(body.contains("<CurrentURI>http://a/b?x=1&amp;y=&lt;2&gt;</CurrentURI>"))
     }
+
+    @Test
+    fun `soap action header names the service of the action`() {
+        assertEquals(
+            "\"urn:schemas-upnp-org:service:RenderingControl:1#SetVolume\"",
+            soapActionHeader("SetVolume", RENDERING_CONTROL_SERVICE),
+        )
+    }
+
+    @Test
+    fun `body addresses the service of the action`() {
+        val body = buildSoapRequestBody("SetVolume", listOf("Channel" to "Master", "DesiredVolume" to "40"), RENDERING_CONTROL_SERVICE)
+
+        assertTrue(body.contains("""<u:SetVolume xmlns:u="urn:schemas-upnp-org:service:RenderingControl:1">"""))
+        assertTrue(body.contains("<InstanceID>0</InstanceID><Channel>Master</Channel><DesiredVolume>40</DesiredVolume>"))
+    }
 }

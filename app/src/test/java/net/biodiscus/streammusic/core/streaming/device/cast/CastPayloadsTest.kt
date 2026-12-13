@@ -115,4 +115,20 @@ class CastPayloadsTest {
 
         assertNull(findMuted(payload))
     }
+
+    @Test
+    fun `volume payload sets the level of the receiver`() {
+        val json = JSONObject(setVolumePayload(level = 0.25f, requestId = 4))
+
+        assertEquals("SET_VOLUME", json.getString("type"))
+        assertEquals(0.25, json.getJSONObject("volume").getDouble("level"), 0.001)
+        assertEquals(4, json.getInt("requestId"))
+    }
+
+    @Test
+    fun `volume payload keeps the level between silent and loudest`() {
+        val json = JSONObject(setVolumePayload(level = 1.5f, requestId = 4))
+
+        assertEquals(1.0, json.getJSONObject("volume").getDouble("level"), 0.001)
+    }
 }

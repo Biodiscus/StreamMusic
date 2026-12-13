@@ -2,6 +2,7 @@ package net.biodiscus.streammusic.feature.devices
 
 import net.biodiscus.streammusic.core.model.DeviceProtocol
 import net.biodiscus.streammusic.core.model.DeviceStreamStatus
+import net.biodiscus.streammusic.core.model.StreamingDevice
 import net.biodiscus.streammusic.core.model.StreamingState
 import net.biodiscus.streammusic.testing.aDevice
 import net.biodiscus.streammusic.testing.aGroup
@@ -190,4 +191,35 @@ class DevicesUiStateTest {
 
         assertEquals(false, uiState.hasStreamingButton())
     }
+
+    @Test
+    fun `the volume of a playing device can be set`() {
+        val kitchen = aDevice(protocol = DeviceProtocol.SONOS, host = "10.0.0.2")
+        val uiState = uiStateWithStatus(kitchen, DeviceStreamStatus.Streaming)
+
+        assertEquals(true, uiState.canSetVolumeOf(aNetworkDevice(kitchen)))
+    }
+
+    @Test
+    fun `the volume of a device that is still connecting cannot be set yet`() {
+        val kitchen = aDevice(protocol = DeviceProtocol.SONOS, host = "10.0.0.2")
+        val uiState = uiStateWithStatus(kitchen, DeviceStreamStatus.Connecting)
+
+        assertEquals(false, uiState.canSetVolumeOf(aNetworkDevice(kitchen)))
+    }
+
+    @Test
+    fun `the volume of a playing device without a volume command cannot be set`() {
+        val ariaCast = aDevice(protocol = DeviceProtocol.ARIACAST, host = "10.0.0.2")
+        val uiState = uiStateWithStatus(ariaCast, DeviceStreamStatus.Streaming)
+
+        assertEquals(false, uiState.canSetVolumeOf(aNetworkDevice(ariaCast)))
+    }
+
+    private fun uiStateWithStatus(device: StreamingDevice, status: DeviceStreamStatus) = DevicesUiState.DevicesFound(
+        devices = listOf(aNetworkDevice(device)),
+        selectedDeviceIds = setOf(device.host),
+        streamStatusByDeviceId = mapOf(device.host to status),
+        isStreaming = true,
+    )
 }

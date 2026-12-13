@@ -40,6 +40,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -60,6 +61,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -91,6 +94,7 @@ internal fun DevicesRoute(
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val hidesSingleAppCapture by viewModel.hidesSingleAppCapture.collectAsStateWithLifecycle()
+    val volumeLevels by viewModel.volumeLevels.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val recordAudioDeniedMessage = stringResource(R.string.devices_record_audio_denied)
@@ -104,8 +108,10 @@ internal fun DevicesRoute(
 
     DevicesScreen(
         uiState = uiState,
+        volumeLevels = volumeLevels,
         snackbarHostState = snackbarHostState,
         onDeviceClicked = viewModel::onDeviceClicked,
+        onVolumeChanged = viewModel::onVolumeChanged,
         onProtocolChosen = viewModel::onProtocolChosen,
         onSaveGroupClicked = viewModel::onSaveGroupClicked,
         onGroupEdited = viewModel::onGroupEdited,
@@ -146,8 +152,10 @@ internal fun LocalNetworkPermissionScreen(
 @Composable
 internal fun DevicesScreen(
     uiState: DevicesUiState,
+    volumeLevels: Map<String, Float>,
     snackbarHostState: SnackbarHostState,
     onDeviceClicked: (NetworkDevice) -> Unit,
+    onVolumeChanged: (NetworkDevice, Float) -> Unit,
     onProtocolChosen: (NetworkDevice, DeviceProtocol) -> Unit,
     onSaveGroupClicked: (String, DeviceGroupIcon, DeviceGroupColor) -> Unit,
     onGroupEdited: (DeviceGroup, String, DeviceGroupIcon, List<DeviceGroupMember>) -> Unit,
@@ -194,7 +202,9 @@ internal fun DevicesScreen(
             if (uiState is DevicesUiState.DevicesFound) {
                 DeviceList(
                     uiState = uiState,
+                    volumeLevels = volumeLevels,
                     onDeviceClicked = onDeviceClicked,
+                    onVolumeChanged = onVolumeChanged,
                     onChooseProtocolClicked = { device -> protocolChoiceDeviceId = device.id },
                     onGroupClicked = onGroupClicked,
                     onEditGroupClicked = { group -> editedGroupName = group.name },
@@ -336,7 +346,9 @@ private fun SearchingPlaceholder() {
 @Composable
 private fun DeviceList(
     uiState: DevicesUiState.DevicesFound,
+    volumeLevels: Map<String, Float>,
     onDeviceClicked: (NetworkDevice) -> Unit,
+    onVolumeChanged: (NetworkDevice, Float) -> Unit,
     onChooseProtocolClicked: (NetworkDevice) -> Unit,
     onGroupClicked: (DeviceGroup, Set<String>) -> Unit,
     onEditGroupClicked: (DeviceGroup) -> Unit,
@@ -366,6 +378,8 @@ private fun DeviceList(
                 isSelected = device.id in uiState.selectedDeviceIds,
                 protocolInUse = uiState.streamingOptionOf(device)?.protocol,
                 streamStatus = uiState.streamStatusByDeviceId[device.id],
+                volumeLevel = if (uiState.canSetVolumeOf(device)) volumeLevels[device.id] ?: UNSET_VOLUME_LEVEL else null,
+                onVolumeChanged = { level -> onVolumeChanged(device, level) },
                 onClick = { onDeviceClicked(device) },
                 onChooseProtocolClicked = { onChooseProtocolClicked(device) },
             )
@@ -389,6 +403,8 @@ internal fun DeviceRow(
     isSelected: Boolean,
     protocolInUse: DeviceProtocol?,
     streamStatus: DeviceStreamStatus?,
+    volumeLevel: Float?,
+    onVolumeChanged: (Float) -> Unit,
     onClick: () -> Unit,
     onChooseProtocolClicked: () -> Unit,
     modifier: Modifier = Modifier,
@@ -400,7 +416,7 @@ internal fun DeviceRow(
         colors = ListItemDefaults.colors(containerColor = containerColor),
         leadingContent = { DeviceIcon(device, isSelected) },
         headlineContent = { Text(device.name) },
-        supportingContent = { DeviceDetails(device, protocolInUse, streamStatus) },
+        supportingContent = { DeviceDetails(device, protocolInUse, streamStatus, volumeLevel, onVolumeChanged) },
         trailingContent = {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -439,6 +455,8 @@ private fun DeviceDetails(
     device: NetworkDevice,
     protocolInUse: DeviceProtocol?,
     streamStatus: DeviceStreamStatus?,
+    volumeLevel: Float?,
+    onVolumeChanged: (Float) -> Unit,
 ) {
     Column {
         Text(deviceSubtitle(device, protocolInUse))
@@ -447,7 +465,18 @@ private fun DeviceDetails(
         } else if (!device.canReceiveStream) {
             Text(stringResource(R.string.devices_discovery_only))
         }
+        if (volumeLevel != null) VolumeSlider(volumeLevel, onVolumeChanged)
     }
+}
+
+@Composable
+private fun VolumeSlider(level: Float, onLevelChanged: (Float) -> Unit) {
+    val description = stringResource(R.string.devices_volume)
+    Slider(
+        value = level,
+        onValueChange = onLevelChanged,
+        modifier = Modifier.semantics { contentDescription = description },
+    )
 }
 
 private fun deviceSubtitle(device: NetworkDevice, protocolInUse: DeviceProtocol?): String {
@@ -517,6 +546,8 @@ private fun DevicesScreenPreview() {
     StreamMusicTheme {
         DevicesScreen(
             snackbarHostState = remember { SnackbarHostState() },
+            volumeLevels = emptyMap(),
+            onVolumeChanged = { _, _ -> },
             uiState = DevicesUiState.DevicesFound(
                 devices = previewDevices.groupIntoNetworkDevices(),
                 selectedDeviceIds = setOf("192.168.1.20", "192.168.1.30"),
@@ -542,6 +573,8 @@ private fun DevicesScreenSearchingPreview() {
     StreamMusicTheme {
         DevicesScreen(
             snackbarHostState = remember { SnackbarHostState() },
+            volumeLevels = emptyMap(),
+            onVolumeChanged = { _, _ -> },
             uiState = DevicesUiState.Searching(),
             onDeviceClicked = {},
             onProtocolChosen = { _, _ -> },
@@ -563,6 +596,8 @@ private fun DevicesScreenStreamingPreview() {
     StreamMusicTheme {
         DevicesScreen(
             snackbarHostState = remember { SnackbarHostState() },
+            volumeLevels = emptyMap(),
+            onVolumeChanged = { _, _ -> },
             uiState = DevicesUiState.DevicesFound(
                 devices = previewDevices.groupIntoNetworkDevices(),
                 selectedDeviceIds = setOf("192.168.1.20", "192.168.1.30"),

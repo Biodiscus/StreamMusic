@@ -11,6 +11,7 @@ import net.biodiscus.streammusic.core.streaming.StreamingStateRepository
 import net.biodiscus.streammusic.testing.FakeDeviceGroupRepository
 import net.biodiscus.streammusic.testing.FakeDeviceRepository
 import net.biodiscus.streammusic.testing.FakeSettingsRepository
+import net.biodiscus.streammusic.testing.FakeDeviceVolumeRepository
 import net.biodiscus.streammusic.testing.FakeProtocolChoiceRepository
 import net.biodiscus.streammusic.testing.FakeStreamingController
 import net.biodiscus.streammusic.testing.MainDispatcherRule
@@ -35,6 +36,7 @@ class DevicesViewModelTest {
     private val groupRepository = FakeDeviceGroupRepository()
     private val settingsRepository = FakeSettingsRepository()
     private val protocolChoiceRepository = FakeProtocolChoiceRepository()
+    private val deviceVolumeRepository = FakeDeviceVolumeRepository()
     private lateinit var viewModel: DevicesViewModel
 
     @Before
@@ -54,10 +56,18 @@ class DevicesViewModelTest {
             groupRepository,
             settingsRepository,
             protocolChoiceRepository,
+            deviceVolumeRepository,
         )
 
     private val airPlay = aDevice(name = "Denon", protocol = DeviceProtocol.AIRPLAY, host = "10.0.0.5")
     private val airPlay2 = aDevice(name = "Denon", protocol = DeviceProtocol.AIRPLAY_2, host = "10.0.0.5")
+
+    @Test
+    fun `changing the volume of a device remembers it under the host of the device`() {
+        viewModel.onVolumeChanged(aNetworkDevice(kitchen), 0.6f)
+
+        assertEquals(mapOf("10.0.0.2" to 0.6f), deviceVolumeRepository.levels.value)
+    }
 
     @Test
     fun `does not list devices of a disabled protocol`() = runTest {

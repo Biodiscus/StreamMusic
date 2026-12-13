@@ -1,8 +1,11 @@
 package net.biodiscus.streammusic.core.streaming.device.upnp
 
 import java.io.IOException
+import kotlin.math.roundToInt
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.withContext
 import net.biodiscus.streammusic.core.model.StreamingDevice
 import net.biodiscus.streammusic.core.streaming.device.DeviceStreamer
@@ -15,6 +18,7 @@ internal class UpnpDeviceStreamer(
     private val device: StreamingDevice,
     private val audio: SessionAudio,
     private val client: AvTransportClient,
+    private val volumeLevels: Flow<Float> = emptyFlow(),
 ) : DeviceStreamer {
 
     override suspend fun stream(onStreaming: () -> Unit): Nothing {
@@ -26,9 +30,26 @@ internal class UpnpDeviceStreamer(
             client.play(controlUrl)
             Timber.i("%s accepted the stream", device.name)
             onStreaming()
-            awaitCancellation()
+            setVolumeWhenTheUserChangesIt()
         } finally {
             withContext(NonCancellable) { stopIgnoringErrors(controlUrl) }
+        }
+    }
+
+    private suspend fun setVolumeWhenTheUserChangesIt(): Nothing {
+        val renderingControlUrl = device.renderingControlUrl
+        if (renderingControlUrl != null) {
+            volumeLevels.collect { level -> setVolumeIgnoringErrors(renderingControlUrl, level) }
+        }
+        awaitCancellation()
+    }
+
+    /** A renderer that refuses the volume still plays, so a refusal is only logged. */
+    private suspend fun setVolumeIgnoringErrors(renderingControlUrl: String, level: Float) {
+        try {
+            client.setVolume(renderingControlUrl, volumePercentOf(level))
+        } catch (error: IOException) {
+            Timber.w(error, "%s did not accept the volume", device.name)
         }
     }
 
@@ -41,3 +62,5 @@ internal class UpnpDeviceStreamer(
         }
     }
 }
+
+internal fun volumePercentOf(level: Float): Int = (level.coerceIn(0f, 1f) * 100).roundToInt()

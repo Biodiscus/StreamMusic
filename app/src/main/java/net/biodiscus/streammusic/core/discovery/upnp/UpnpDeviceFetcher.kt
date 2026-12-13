@@ -56,6 +56,7 @@ internal class UpnpDeviceFetcher @Inject constructor() {
             host = location.host,
             port = location.port,
             avTransportControlUrl = controlUrl,
+            renderingControlUrl = description.renderingControlUrl,
         )
     }
 }

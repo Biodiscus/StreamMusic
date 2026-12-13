@@ -5,6 +5,8 @@ import java.nio.ByteBuffer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -197,6 +199,34 @@ class RaopDeviceStreamerTest {
         return record.headers.getValue("RTP-Info").substringAfter("rtptime=").toLong()
     }
 
+    @Test
+    fun `sets the volume of the receiver once the session runs`() = runTest {
+        val job = launch { streamerFor(frameCount = 0, volumeLevels = flowOf(0.5f)).stream {} }
+        runCurrent()
+
+        val request = connection.rtspRequests.last()
+        assertEquals("SET_PARAMETER", request.method)
+        assertEquals("volume: -15.000000\r\n", request.bodyText())
+        job.cancelAndJoin()
+    }
+
+    @Test
+    fun `sets the volume inside the session of the receiver`() = runTest {
+        val job = launch { streamerFor(frameCount = 0, volumeLevels = flowOf(0.5f)).stream {} }
+        runCurrent()
+
+        assertEquals("ABC", connection.rtspRequests.last().headers["Session"])
+        job.cancelAndJoin()
+    }
+
+    @Test
+    fun `leaves the volume of the receiver alone when none was set`() = runTest {
+        val job = startStreaming(frameCount = 0)
+
+        assertFalse("SET_PARAMETER" in connection.rtspMethods)
+        job.cancelAndJoin()
+    }
+
     private fun TestScope.startStreaming(
         frameCount: Int,
         device: StreamingDevice = clearAudioDevice,
@@ -212,12 +242,13 @@ class RaopDeviceStreamerTest {
         frameCount: Int,
         device: StreamingDevice = clearAudioDevice,
         audioDelayMillis: Int = 0,
+        volumeLevels: Flow<Float> = flowOf(),
     ): RaopDeviceStreamer {
         val pcmFrames = flow {
             repeat(frameCount) { emit(ByteArray(PcmFormat.BYTES_PER_FRAME)) }
             awaitCancellation()
         }
-        return RaopDeviceStreamer(device, SessionAudio(pcmFrames, httpStream = null), connector, audioDelayMillis) { 1_763_000_000_000 }
+        return RaopDeviceStreamer(device, SessionAudio(pcmFrames, httpStream = null), connector, audioDelayMillis, volumeLevels) { 1_763_000_000_000 }
     }
 }
 

@@ -92,4 +92,18 @@ class UpnpDescriptionParserTest {
           </service></serviceList>
         </device></root>
     """.trimIndent()
+
+    @Test
+    fun `finds the RenderingControl url and resolves it against the location`() {
+        val description = parseUpnpDescription(rendererXml, location)
+
+        assertEquals("http://192.168.1.20:1400/MediaRenderer/RenderingControl/Control", description.renderingControlUrl)
+    }
+
+    @Test
+    fun `a device without RenderingControl has no volume url`() {
+        val description = parseUpnpDescription(mediaServerXml, location)
+
+        assertNull(description.renderingControlUrl)
+    }
 }

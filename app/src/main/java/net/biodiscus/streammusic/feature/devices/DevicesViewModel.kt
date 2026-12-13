@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import net.biodiscus.streammusic.core.devicevolume.DeviceVolumeRepository
 import net.biodiscus.streammusic.core.discovery.DeviceRepository
 import net.biodiscus.streammusic.core.groups.DeviceGroupRepository
 import net.biodiscus.streammusic.core.protocolchoices.ProtocolChoiceRepository
@@ -44,6 +45,7 @@ internal class DevicesViewModel @Inject constructor(
     private val deviceGroupRepository: DeviceGroupRepository,
     private val settingsRepository: SettingsRepository,
     private val protocolChoiceRepository: ProtocolChoiceRepository,
+    private val deviceVolumeRepository: DeviceVolumeRepository,
 ) : ViewModel() {
 
     private val selectedDeviceIds = MutableStateFlow(deviceIdsInStream(streamingStateRepository.state.value))
@@ -68,6 +70,8 @@ internal class DevicesViewModel @Inject constructor(
             initialValue = DevicesUiState.Searching(),
         )
 
+    val volumeLevels: StateFlow<Map<String, Float>> = deviceVolumeRepository.levels
+
     val hidesSingleAppCapture: StateFlow<Boolean> =
         settingsRepository.observeSettings()
             .map { settings -> settings.hidesSingleAppCapture }
@@ -87,6 +91,10 @@ internal class DevicesViewModel @Inject constructor(
     fun onProtocolChosen(device: NetworkDevice, protocol: DeviceProtocol) {
         chosenProtocolByDeviceId.update { chosen -> chosen + (device.id to protocol) }
         protocolChoiceRepository.save(device.id, protocol)
+    }
+
+    fun onVolumeChanged(device: NetworkDevice, level: Float) {
+        deviceVolumeRepository.setLevel(device.id, level)
     }
 
     fun onSaveGroupClicked(name: String, icon: DeviceGroupIcon, color: DeviceGroupColor) {

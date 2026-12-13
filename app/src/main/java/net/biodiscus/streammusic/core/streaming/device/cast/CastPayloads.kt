@@ -40,6 +40,13 @@ internal fun stopPayload(sessionId: String, requestId: Int): String =
         .put("requestId", requestId)
         .toString()
 
+internal fun setVolumePayload(level: Float, requestId: Int): String =
+    JSONObject()
+        .put("type", "SET_VOLUME")
+        .put("volume", JSONObject().put("level", level.coerceIn(0f, 1f).toDouble()))
+        .put("requestId", requestId)
+        .toString()
+
 internal fun loadLiveAudioPayload(streamUrl: String, contentType: String, requestId: Int): String {
     val media = JSONObject()
         .put("contentId", streamUrl)

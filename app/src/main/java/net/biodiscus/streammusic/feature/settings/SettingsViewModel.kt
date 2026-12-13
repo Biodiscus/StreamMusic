@@ -14,6 +14,7 @@ import net.biodiscus.streammusic.core.model.ProtocolFamily
 import net.biodiscus.streammusic.core.model.SilenceTimeout
 import net.biodiscus.streammusic.core.model.StreamAudioFormat
 import net.biodiscus.streammusic.core.model.ThemeMode
+import net.biodiscus.streammusic.core.devicevolume.DeviceVolumeRepository
 import net.biodiscus.streammusic.core.protocolchoices.ProtocolChoiceRepository
 import net.biodiscus.streammusic.core.settings.SettingsRepository
 
@@ -24,6 +25,7 @@ internal class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val deviceGroupRepository: DeviceGroupRepository,
     private val protocolChoiceRepository: ProtocolChoiceRepository,
+    private val deviceVolumeRepository: DeviceVolumeRepository,
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> =
@@ -81,5 +83,6 @@ internal class SettingsViewModel @Inject constructor(
         settingsRepository.resetToDefaults()
         deviceGroupRepository.deleteAllGroups()
         protocolChoiceRepository.clear()
+        deviceVolumeRepository.clear()
     }
 }

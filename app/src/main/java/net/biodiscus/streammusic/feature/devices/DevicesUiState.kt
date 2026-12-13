@@ -10,6 +10,9 @@ import net.biodiscus.streammusic.core.model.StreamingDevice
 import net.biodiscus.streammusic.core.model.StreamingState
 import net.biodiscus.streammusic.core.model.streamingOptionsIn
 
+/** The slider position of a device whose volume was never set, because its real volume is unknown. */
+internal const val UNSET_VOLUME_LEVEL = 0.5f
+
 internal sealed interface DevicesUiState {
 
     val isStreaming: Boolean
@@ -55,6 +58,11 @@ internal sealed interface DevicesUiState {
 
         fun streamingOptionOf(device: NetworkDevice): StreamingDevice? =
             device.streamingOptionFor(chosenProtocolByDeviceId[device.id])
+
+        /** The volume is sent once the device plays, so that is when its slider appears. */
+        fun canSetVolumeOf(device: NetworkDevice): Boolean =
+            streamStatusByDeviceId[device.id] == DeviceStreamStatus.Streaming &&
+                streamingOptionOf(device)?.canSetVolume == true
     }
 }
 

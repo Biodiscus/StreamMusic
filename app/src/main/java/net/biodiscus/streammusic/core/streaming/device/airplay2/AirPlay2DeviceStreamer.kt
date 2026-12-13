@@ -4,6 +4,8 @@ import java.io.IOException
 import java.util.UUID
 import kotlin.random.Random
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -20,6 +22,7 @@ import net.biodiscus.streammusic.core.streaming.device.airplay.RAOP_FIRST_SEQUEN
 import net.biodiscus.streammusic.core.streaming.device.airplay.RtspRequest
 import net.biodiscus.streammusic.core.streaming.device.airplay.RtspResponse
 import net.biodiscus.streammusic.core.streaming.device.airplay.answerTimingRequest
+import net.biodiscus.streammusic.core.streaming.device.airplay.buildSetVolumeRequest
 import net.biodiscus.streammusic.core.streaming.device.airplay.ntpTimeFromEpochMillis
 import net.biodiscus.streammusic.core.streaming.device.airplay.sampleNumberAt
 import net.biodiscus.streammusic.core.streaming.device.airplay.streamAudioForever
@@ -46,6 +49,7 @@ internal class AirPlay2DeviceStreamer(
     private val audio: SessionAudio,
     private val connector: RaopConnector,
     private val audioDelayMillis: Int = 0,
+    private val volumeLevels: Flow<Float> = emptyFlow(),
     private val epochMillisNow: () -> Long = System::currentTimeMillis,
 ) : DeviceStreamer {
 
@@ -76,6 +80,7 @@ internal class AirPlay2DeviceStreamer(
         val startTimestamp = sampleNumberAt(nowNtpTime(), RAOP_SAMPLE_RATE_HZ) + airPlaySamplesDelayedBy(audioDelayMillis)
         conversation.startRecording(startTimestamp)
         Timber.i("Recording started, the audio delay is %d ms", audioDelayMillis)
+        launch { volumeLevels.collect { level -> conversation.setVolume(level) } }
         val sender = RaopAudioSender(
             connection,
             ChaChaPcmPacketEncoder(sharedKey),
@@ -120,6 +125,12 @@ private class AirPlay2Conversation(private val connection: RaopConnection) {
         send(RtspRequest("RECORD", sessionUrl, rtspHeaders()))
         val rtpInfo = "seq=$RAOP_FIRST_SEQUENCE_NUMBER;rtptime=${startTimestamp.toInt().toUInt()}"
         send(RtspRequest("FLUSH", sessionUrl, rtspHeaders("Range" to "npt=0-", "Session" to "0", "RTP-Info" to rtpInfo)))
+    }
+
+    /** A receiver that does not know SET_PARAMETER keeps its own volume, which is no reason to stop streaming. */
+    suspend fun setVolume(level: Float) {
+        val response = connection.sendRtsp(buildSetVolumeRequest(sessionUrl, level, rtspHeaders()))
+        Timber.d("RTSP SET_PARAMETER (volume) answered %d %s", response.statusCode, response.reason)
     }
 
     /** The receiver closes the connection when it does not hear from the phone. */

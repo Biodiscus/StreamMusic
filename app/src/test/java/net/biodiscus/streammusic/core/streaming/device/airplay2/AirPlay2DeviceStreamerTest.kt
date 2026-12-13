@@ -5,6 +5,8 @@ import java.nio.ByteBuffer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -279,6 +281,25 @@ class AirPlay2DeviceStreamerTest {
         job.cancelAndJoin()
     }
 
+    @Test
+    fun `sets the volume of the receiver once recording started`() = runTest {
+        val job = launch { streamerFor(frameCount = 0, volumeLevels = flowOf(1f)).stream {} }
+        runCurrent()
+
+        val request = connection.rtspRequests.last { request -> request.method == "SET_PARAMETER" }
+        assertEquals("volume: 0.000000\r\n", String(request.body ?: ByteArray(0)))
+        assertTrue(connection.rtspMethods.indexOf("SET_PARAMETER") > connection.rtspMethods.indexOf("RECORD"))
+        job.cancelAndJoin()
+    }
+
+    @Test
+    fun `leaves the volume of the receiver alone when none was set`() = runTest {
+        val job = startStreaming(frameCount = 0)
+
+        assertFalse("SET_PARAMETER" in connection.rtspMethods)
+        job.cancelAndJoin()
+    }
+
     private fun flushRtpTime(): Long {
         val flush = receiver.requests.first { request -> request.method == "FLUSH" }
         return flush.headers.getValue("RTP-Info").substringAfter("rtptime=").toLong()
@@ -290,12 +311,16 @@ class AirPlay2DeviceStreamerTest {
         return job
     }
 
-    private fun streamerFor(frameCount: Int, audioDelayMillis: Int = 0): AirPlay2DeviceStreamer {
+    private fun streamerFor(
+        frameCount: Int,
+        audioDelayMillis: Int = 0,
+        volumeLevels: Flow<Float> = flowOf(),
+    ): AirPlay2DeviceStreamer {
         val pcmFrames = flow {
             repeat(frameCount) { emit(ByteArray(PcmFormat.BYTES_PER_FRAME)) }
             awaitCancellation()
         }
-        return AirPlay2DeviceStreamer(device, SessionAudio(pcmFrames, httpStream = null), connector, audioDelayMillis) { CLOCK_EPOCH_MILLIS }
+        return AirPlay2DeviceStreamer(device, SessionAudio(pcmFrames, httpStream = null), connector, audioDelayMillis, volumeLevels) { CLOCK_EPOCH_MILLIS }
     }
 
     private fun sharedKeyOf(streamSetup: RtspRequest): ByteArray {

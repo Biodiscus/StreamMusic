@@ -6,6 +6,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.biodiscus.streammusic.core.model.StreamingDevice
@@ -18,6 +20,7 @@ private const val HEARTBEAT_INTERVAL_MILLIS = 5_000L
 private const val LAUNCH_REQUEST_ID = 1
 private const val LOAD_REQUEST_ID = 2
 private const val STOP_REQUEST_ID = 3
+private const val VOLUME_REQUEST_ID = 4
 private val LOAD_FAILURE_TYPES = setOf("LOAD_FAILED", "LOAD_CANCELLED", "INVALID_REQUEST")
 
 // A person stopped the player, or sent something else to the Chromecast. Playing again would fight them.
@@ -28,6 +31,7 @@ internal class ChromecastDeviceStreamer(
     private val device: StreamingDevice,
     private val audio: SessionAudio,
     private val disconnectsOnMute: Boolean = false,
+    private val volumeLevels: Flow<Float> = emptyFlow(),
     private val channelOpener: CastChannelOpener,
 ) : DeviceStreamer {
 
@@ -41,6 +45,7 @@ internal class ChromecastDeviceStreamer(
             launch { conversation.sendHeartbeatsForever() }
             conversation.startPlaying(audio.httpStreamUrlFor(device), audio.httpContentTypeFor(device))
             onStreaming()
+            launch { volumeLevels.collect { level -> conversation.setVolume(level) } }
             conversation.listenUntilPlaybackStops()
         }
     }
@@ -89,6 +94,10 @@ private class CastConversation(
                 )
             }
         }
+    }
+
+    suspend fun setVolume(level: Float) {
+        send(PLATFORM_RECEIVER_ID, CastNamespace.RECEIVER, setVolumePayload(level, VOLUME_REQUEST_ID))
     }
 
     suspend fun sendHeartbeatsForever() {

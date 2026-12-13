@@ -10,6 +10,8 @@ permissions:
 
 jobs:
   release:
+    # The repo is also pushed to a self-hosted server that reads this folder too; only GitHub may build.
+    if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
     env:
       RELEASE_KEYSTORE_PATH: ${{ github.workspace }}/release.jks
